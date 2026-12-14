@@ -12,6 +12,7 @@ class BootReceiver : BroadcastReceiver() {
         // Po reštarte sa budíky zmažú – naplánujeme koniec časových blokovaní znova.
         BlockStore.housekeeping(context)
         TimerReceiver.scheduleNext(context)
+        A11yKeeper.ensure(context)
         if (BlockStore.isVpnEnabled(context) && VpnService.prepare(context) == null) {
             BlockerVpnService.start(context)
         }

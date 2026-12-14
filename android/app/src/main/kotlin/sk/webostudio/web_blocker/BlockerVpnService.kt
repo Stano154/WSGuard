@@ -47,6 +47,12 @@ class BlockerVpnService : VpnService() {
     private var executor: ExecutorService? = null
     private var output: FileOutputStream? = null
 
+    override fun onCreate() {
+        super.onCreate()
+        // VPN drží proces WSGuard pri živote – poistka pre službu prístupnosti tu beží spoľahlivo.
+        A11yKeeper.watch(this)
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {

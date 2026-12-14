@@ -64,6 +64,20 @@ class BlockerAccessibilityService : AccessibilityService() {
             "použiť wsguard", "použít wsguard", "use wsguard",
         )
 
+        /**
+         * Úryvky z nášho vlastného popisu služby prístupnosti a správcu zariadenia
+         * (strings.xml, SK aj EN) – podľa nich spoznáme stránku WSGuard v nastaveniach.
+         */
+        private val PAGE_MARKERS = listOf(
+            "wsguard zisťuje iba to",
+            "wsguard only detects which app",
+            "zabraňuje odinštalovaniu wsguard",
+            "prevents wsguard from being uninstalled",
+        )
+
+        /** Tlačidlá "Zrušiť" v potvrdzovacích dialógoch (SK, CZ, EN). */
+        private val CANCEL_LABELS = listOf("Zrušiť", "Zrušit", "Cancel")
+
         fun isEnabledInSettings(context: Context): Boolean {
             val expected = ComponentName(context, BlockerAccessibilityService::class.java).flattenToString()
             val enabled = Settings.Secure.getString(
@@ -72,6 +86,18 @@ class BlockerAccessibilityService : AccessibilityService() {
             ) ?: return false
             return enabled.split(':').any { it.equals(expected, ignoreCase = true) }
         }
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        A11yKeeper.watch(this)
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        // Službu niekto vypína – ak je ochrana zamknutá a WSGuard má povolenie, zapne ju späť.
+        val app = applicationContext
+        Handler(Looper.getMainLooper()).postDelayed({ A11yKeeper.ensure(app) }, 300)
+        return super.onUnbind(intent)
     }
 
     private var lastBlockedUrl: String? = null
@@ -131,11 +157,32 @@ class BlockerAccessibilityService : AccessibilityService() {
         collectText(root, texts, intArrayOf(400))
         val screen = texts.toString().lowercase()
         if (!screen.contains("wsguard")) return
-        if (GUARD_KEYWORDS.none { screen.contains(it) }) return
 
-        pausedUntil = now + 1500
-        performGlobalAction(GLOBAL_ACTION_HOME)
-        showBlocked(BlockedActivity.KIND_PROTECTED, "WSGuard")
+        // Stránka WSGuard v Prístupnosti alebo v správcoch zariadenia obsahuje náš vlastný
+        // popis – spoznáme ju hneď pri otvorení, ešte kým sa dá ťuknúť na prepínač.
+        val ownPage = PAGE_MARKERS.any { screen.contains(it) }
+        if (!ownPage && GUARD_KEYWORDS.none { screen.contains(it) }) return
+
+        // Ak je otvorený potvrdzovací dialóg ("Vypnúť funkciu WSGuard?"), zrušíme ho –
+        // inak by po návrate z plochy zostal otvorený a stačilo by ťuknúť na "Vypnúť".
+        clickCancel(root)
+
+        // Nastavenia hneď prekryjeme obrazovkou "WSGuard je chránený" (bez odbočky cez plochu –
+        // tá by bola pomalšia a mohla by upozornenie prekryť). "Rozumiem" potom vedie na plochu.
+        pausedUntil = now + 2500
+        showBlocked(BlockedActivity.KIND_PROTECTED, "WSGuard", delayMs = 0)
+    }
+
+    /** Ťukne na "Zrušiť"/"Cancel" v potvrdzovacom dialógu, ak tam je. */
+    private fun clickCancel(root: AccessibilityNodeInfo) {
+        for (label in CANCEL_LABELS) {
+            for (node in root.findAccessibilityNodeInfosByText(label)) {
+                if (node.text?.toString()?.trim()?.equals(label, ignoreCase = true) != true) continue
+                var target: AccessibilityNodeInfo? = node
+                while (target != null && !target.isClickable) target = target.parent
+                if (target?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true) return
+            }
+        }
     }
 
     private fun collectText(node: AccessibilityNodeInfo, out: StringBuilder, budget: IntArray) {
@@ -160,15 +207,16 @@ class BlockerAccessibilityService : AccessibilityService() {
         showBlocked(BlockedActivity.KIND_APP, label)
     }
 
-    private fun showBlocked(kind: String, name: String) {
-        handler.postDelayed({
+    private fun showBlocked(kind: String, name: String, delayMs: Long = 400) {
+        val show = {
             startActivity(
                 Intent(this, BlockedActivity::class.java)
                     .putExtra(BlockedActivity.EXTRA_KIND, kind)
                     .putExtra(BlockedActivity.EXTRA_URL, name)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             )
-        }, 400)
+        }
+        if (delayMs <= 0) show() else handler.postDelayed(show, delayMs)
     }
 
     private val handler = Handler(Looper.getMainLooper())

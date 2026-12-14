@@ -85,6 +85,7 @@ class BlockerState {
     this.accessibilityEnabled = false,
     this.accessibilityServiceOn = false,
     this.blockedCount = 0,
+    this.a11yAutoRestore = false,
   });
 
   /// Zablokované stránky ("domena.sk" alebo "domena.sk/cesta").
@@ -121,6 +122,9 @@ class BlockerState {
   /// Služba prístupnosti je povolená v systémových nastaveniach.
   final bool accessibilityServiceOn;
   final int blockedCount;
+
+  /// Má WSGuard povolenie (z počítača) okamžite znova zapnúť službu prístupnosti?
+  final bool a11yAutoRestore;
 
   bool get accessibilityActive => accessibilityEnabled && accessibilityServiceOn;
   bool get isProtected => vpnRunning || accessibilityActive;
@@ -212,6 +216,7 @@ class BlockerState {
         accessibilityEnabled: map['accessibilityEnabled'] == true,
         accessibilityServiceOn: map['accessibilityServiceOn'] == true,
         blockedCount: (map['blockedCount'] as int?) ?? 0,
+        a11yAutoRestore: map['a11yAutoRestore'] == true,
       );
 
   BlockerState copyWith({
@@ -241,6 +246,7 @@ class BlockerState {
         accessibilityEnabled: accessibilityEnabled,
         accessibilityServiceOn: accessibilityServiceOn,
         blockedCount: blockedCount,
+        a11yAutoRestore: a11yAutoRestore,
       );
 }
 

@@ -91,6 +91,19 @@ Výsledok: `WSGuard\build\app\outputs\flutter-apk\app-release.apk`
   (Android ho nedovolí odinštalovať) a s režimom *Aplikácie a prehliadače* stráži aj systémové
   nastavenia – obrazovky, kde by sa dal WSGuard odinštalovať, vynútene zastaviť alebo vypnúť.
   Vypnúť sa dá iba heslom a iba keď nebeží časové blokovanie.
+- Počas časového blokovania (aj s ochranou proti odinštalovaniu) WSGuard zavrie stránku
+  **WSGuard v Prístupnosti** hneď, ako sa otvorí, a ak sa objaví dialóg „Vypnúť?“, sám ťukne
+  na *Zrušiť*. Prepínač zošednúť nejde – túto obrazovku kreslí Android, nie WSGuard.
+- **Okamžité obnovenie ochrany** (voliteľné, 100 % poistka): po jednorazovom príkaze z počítača
+  sa WSGuard, ak ho niekto počas časového blokovania predsa stihne vypnúť, do sekundy zapne späť.
+  Telefón: Možnosti pre vývojárov → Ladenie USB; počítač:
+
+  ```
+  adb shell pm grant sk.webostudio.web_blocker android.permission.WRITE_SECURE_SETTINGS
+  ```
+
+  Povolenie vydrží reštart aj aktualizácie, zruší sa odinštalovaním WSGuard. V núdzovom režime
+  nebeží, takže postup pri zabudnutom hesle nižšie funguje stále.
 
 ## Ako WSGuard odinštalovať (aj tlačidlo ⓘ v nastaveniach)
 

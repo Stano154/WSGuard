@@ -118,6 +118,55 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
     }
   }
 
+  void _showAutoRestoreGuide() {
+    showDialog<void>(
+      context: context,
+      builder: (context) {
+        final s = S.of(context);
+        final scheme = Theme.of(context).colorScheme;
+        return AlertDialog(
+          icon: const Icon(Icons.restart_alt_rounded),
+          title: Text(s.autoRestoreTitle),
+          content: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(s.autoRestoreWhy),
+                const SizedBox(height: 12),
+                Text(s.autoRestoreSteps),
+                const SizedBox(height: 8),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const SelectableText(
+                    'adb shell pm grant sk.webostudio.web_blocker android.permission.WRITE_SECURE_SETTINGS',
+                    style: TextStyle(fontFamily: 'monospace', fontSize: 12),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(s.autoRestoreNote,
+                    style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Clipboard.setData(const ClipboardData(
+                  text: 'adb shell pm grant sk.webostudio.web_blocker '
+                      'android.permission.WRITE_SECURE_SETTINGS')),
+              child: Text(s.copyCommand),
+            ),
+            FilledButton(onPressed: () => Navigator.pop(context), child: Text(s.close)),
+          ],
+        );
+      },
+    );
+  }
+
   void _showUninstallGuide() {
     showDialog<void>(
       context: context,
@@ -307,6 +356,19 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                     ),
                   ),
                 ],
+              ),
+              const Divider(height: 24),
+              // Poistka: okamžité znova zapnutie služby prístupnosti (povolenie z počítača).
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  _state.a11yAutoRestore ? Icons.verified_user_rounded : Icons.restart_alt_rounded,
+                  color: _state.a11yAutoRestore ? scheme.primary : scheme.onSurfaceVariant,
+                ),
+                title: Text(s.autoRestoreTitle, style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(_state.a11yAutoRestore ? s.autoRestoreOn : s.autoRestoreOff),
+                trailing: Icon(Icons.info_outline_rounded, color: scheme.primary),
+                onTap: _showAutoRestoreGuide,
               ),
             ]),
             const SizedBox(height: 16),

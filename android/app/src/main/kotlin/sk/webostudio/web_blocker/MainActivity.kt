@@ -38,6 +38,7 @@ class MainActivity : FlutterActivity() {
             BlockStore.setUninstallProtection(this, false)
         }
         TimerReceiver.scheduleNext(this)
+        A11yKeeper.watch(this)
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
@@ -114,7 +115,11 @@ class MainActivity : FlutterActivity() {
                     result.success(state())
                 }
                 "openAccessibilitySettings" -> {
-                    BlockStore.guardBypassUntil = System.currentTimeMillis() + 60_000
+                    // Výnimka pre strážcu len vtedy, keď služba ešte nebeží (ide sa ju zapnúť) –
+                    // inak by sa tadiaľto dala obísť ochrana a služba vypnúť.
+                    if (!BlockerAccessibilityService.isEnabledInSettings(this)) {
+                        BlockStore.guardBypassUntil = System.currentTimeMillis() + 60_000
+                    }
                     startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                     result.success(null)
                 }
@@ -154,6 +159,7 @@ class MainActivity : FlutterActivity() {
             "accessibilityEnabled" to BlockStore.isAccessibilityEnabled(this),
             "accessibilityServiceOn" to BlockerAccessibilityService.isEnabledInSettings(this),
             "blockedCount" to BlockStore.blockedCount(this),
+            "a11yAutoRestore" to A11yKeeper.canRestore(this),
             "now" to System.currentTimeMillis(),
         )
     }

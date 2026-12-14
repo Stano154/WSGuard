@@ -363,6 +363,35 @@ class S {
           'adb shell dpm remove-active-admin sk.webostudio.web_blocker/.GuardAdminReceiver\n'
           'adb uninstall sk.webostudio.web_blocker';
   String get close => en ? 'Close' : 'Zavrieť';
+
+  // ---- poistka: okamžité obnovenie služby prístupnosti ----
+  String get autoRestoreTitle => en ? 'Instant restore' : 'Okamžité obnovenie ochrany';
+  String get autoRestoreOn => en
+      ? 'On – if someone turns off WSGuard in Accessibility during timed blocking, it turns right back on.'
+      : 'Zapnuté – ak niekto počas časového blokovania vypne WSGuard v Prístupnosti, hneď sa zapne späť.';
+  String get autoRestoreOff => en
+      ? 'Off – needs a one-time command from a computer. Tap for instructions.'
+      : 'Vypnuté – treba jednorazový príkaz z počítača. Ťukni pre návod.';
+  String get autoRestoreWhy => en
+      ? 'Android doesn\'t let apps grey out the switch in Accessibility settings. WSGuard closes that '
+          'screen as soon as it opens, but with this permission it also turns itself back on instantly '
+          'if someone is quick enough to switch it off during timed blocking.'
+      : 'Android nedovolí aplikáciám zošednúť prepínač v nastaveniach Prístupnosti. WSGuard tú obrazovku '
+          'zavrie hneď, ako sa otvorí, no s týmto povolením sa navyše okamžite zapne späť, aj keby ho '
+          'niekto počas časového blokovania stihol vypnúť.';
+  String get autoRestoreSteps => en
+      ? '1. On the phone turn on Developer options (Settings → About phone → Software information → '
+          'tap Build number 7×) and in them USB debugging.\n'
+          '2. Connect the phone to a computer with Android platform-tools (adb) and run once:'
+      : '1. V telefóne zapni Možnosti pre vývojárov (Nastavenia → Informácie o telefóne → Informácie '
+          'o softvéri → 7× ťukni na Číslo zostavy) a v nich Ladenie USB.\n'
+          '2. Pripoj telefón k počítaču s Android platform-tools (adb) a raz spusti:';
+  String get autoRestoreNote => en
+      ? 'The permission survives restarts and updates. It does nothing outside timed blocking and '
+          'uninstall protection. It is removed by uninstalling WSGuard.'
+      : 'Povolenie vydrží reštart aj aktualizácie. Mimo časového blokovania a ochrany proti '
+          'odinštalovaniu nerobí nič. Zruší sa odinštalovaním WSGuard.';
+  String get copyCommand => en ? 'Copy command' : 'Kopírovať príkaz';
 }
 
 /// Sprístupní texty v aktuálnom jazyku celému stromu widgetov.
