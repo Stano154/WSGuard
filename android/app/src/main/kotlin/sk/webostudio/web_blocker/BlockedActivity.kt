@@ -22,7 +22,20 @@ class BlockedActivity : Activity() {
         const val KIND_SITE = "site"
         const val KIND_APP = "app"
         const val KIND_PROTECTED = "protected"
+
+        /** Časť aplikácie (Reels, Shorts…) – po zavretí sa vráti späť do aplikácie. */
+        const val KIND_SECTION = "section"
+
+        /** Stránka zachytená filtrom obsahu pre dospelých. */
+        const val KIND_ADULT = "adult"
+
+        /** Kedy sa naposledy zavrelo upozornenie na zablokovanú časť aplikácie. */
+        @Volatile
+        var sectionClosedAt = 0L
     }
+
+    /** Pri časti aplikácie sa po "Rozumiem" vraciame do aplikácie, inak na plochu. */
+    private var backToApp = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -30,10 +43,17 @@ class BlockedActivity : Activity() {
         val kind = intent.getStringExtra(EXTRA_KIND)
         val isApp = kind == KIND_APP
         val isProtected = kind == KIND_PROTECTED
+        val isSection = kind == KIND_SECTION
+        val isAdult = kind == KIND_ADULT
+        backToApp = isSection
         val en = BlockStore.language(this) == "en"
         val titleText = when {
             isProtected && en -> "WSGuard is protected"
             isProtected -> "WSGuard je chránený"
+            isSection && en -> "This part is blocked"
+            isSection -> "Táto časť je zablokovaná"
+            isAdult && en -> "Adult content is blocked"
+            isAdult -> "Obsah pre dospelých je blokovaný"
             en && isApp -> "App is blocked"
             en -> "Site is blocked"
             isApp -> "Aplikácia je zablokovaná"
@@ -55,6 +75,10 @@ class BlockedActivity : Activity() {
                 "Uninstall protection is on.\nYou can turn it off in WSGuard settings with your password."
             isProtected ->
                 "Ochrana proti odinštalovaniu je zapnutá.\nVypnúť ju môžeš v nastaveniach WSGuard heslom."
+            isSection && en -> "The rest of the app works as usual.\nNo endless scrolling today 🙂"
+            isSection -> "Zvyšok aplikácie funguje normálne.\nNekonečné scrollovanie dnes vynecháme 🙂"
+            isAdult && en -> "WSGuard's adult content filter is on.\nIt can be changed in WSGuard settings."
+            isAdult -> "Filter obsahu pre dospelých vo WSGuard je zapnutý.\nZmeniť sa dá v nastaveniach WSGuard."
             en && isApp -> "This app is on your block list.\nMaybe do something else instead 🙂"
             en -> "This site is on your block list.\nMaybe do something else instead 🙂"
             isApp -> "Táto aplikácia je v tvojom zozname blokovaných.\nVenuj sa radšej niečomu inému 🙂"
@@ -125,9 +149,16 @@ class BlockedActivity : Activity() {
     }
 
     private fun goHome() {
-        startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        if (!backToApp) {
+            startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
         finish()
+    }
+
+    override fun onDestroy() {
+        if (backToApp) sectionClosedAt = System.currentTimeMillis()
+        super.onDestroy()
     }
 
     @Deprecated("Deprecated in Java")

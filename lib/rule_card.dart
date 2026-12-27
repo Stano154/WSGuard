@@ -101,37 +101,17 @@ class RuleCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
                 const SizedBox(height: 6),
-                _StatusPill(
+                RuleStatusInfo(
                   status: status,
                   methodActive: methodActive,
                   timerEnd: timerEnd,
                   pauseEnd: pauseEnd,
+                  cancelEnd: cancelEnd,
+                  onCancelTimer: onCancelTimer,
+                  unblocksLeft: unblocksLeft,
+                  unblockMinutes: unblockMinutes,
+                  onUnblock: onUnblock,
                 ),
-                if (locked && cancelEnd != null && onCancelTimer != null) ...[
-                  const SizedBox(height: 6),
-                  TextButton.icon(
-                    onPressed: onCancelTimer,
-                    style: TextButton.styleFrom(
-                      foregroundColor: scheme.error,
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    icon: const Icon(Icons.undo_rounded, size: 18),
-                    label: Text(
-                      s.cancelTimerButton(cancelEnd!.difference(DateTime.now())),
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  ),
-                ],
-                if (status == RuleStatus.timed && unblocksLeft != null) ...[
-                  const SizedBox(height: 6),
-                  _UnblockButton(
-                    minutes: unblockMinutes,
-                    left: unblocksLeft!,
-                    onPressed: onUnblock,
-                  ),
-                ],
               ],
             ),
           ),
@@ -203,6 +183,74 @@ class RuleCard extends StatelessWidget {
               ),
               child: tappable,
             ),
+    );
+  }
+}
+
+/// Stav pravidla (s odpočtom) a tlačidlá časového blokovania: zrušiť do 10 min, dočasne odblokovať.
+class RuleStatusInfo extends StatelessWidget {
+  const RuleStatusInfo({
+    super.key,
+    required this.status,
+    required this.methodActive,
+    required this.unblockMinutes,
+    required this.onUnblock,
+    this.timerEnd,
+    this.pauseEnd,
+    this.cancelEnd,
+    this.onCancelTimer,
+    this.unblocksLeft,
+  });
+
+  final RuleStatus status;
+  final bool methodActive;
+  final DateTime? timerEnd;
+  final DateTime? pauseEnd;
+  final DateTime? cancelEnd;
+  final VoidCallback? onCancelTimer;
+  final int? unblocksLeft;
+  final int unblockMinutes;
+  final VoidCallback onUnblock;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _StatusPill(
+          status: status,
+          methodActive: methodActive,
+          timerEnd: timerEnd,
+          pauseEnd: pauseEnd,
+        ),
+        if (status.isTimedLock && cancelEnd != null && onCancelTimer != null) ...[
+          const SizedBox(height: 6),
+          TextButton.icon(
+            onPressed: onCancelTimer,
+            style: TextButton.styleFrom(
+              foregroundColor: scheme.error,
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            icon: const Icon(Icons.undo_rounded, size: 18),
+            label: Text(
+              s.cancelTimerButton(cancelEnd!.difference(DateTime.now())),
+              style: const TextStyle(fontSize: 12),
+            ),
+          ),
+        ],
+        if (status == RuleStatus.timed && unblocksLeft != null) ...[
+          const SizedBox(height: 6),
+          _UnblockButton(
+            minutes: unblockMinutes,
+            left: unblocksLeft!,
+            onPressed: onUnblock,
+          ),
+        ],
+      ],
     );
   }
 }

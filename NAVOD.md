@@ -55,6 +55,22 @@ Výsledok: `WSGuard\build\app\outputs\flutter-apk\app-release.apk`
 5. **Vypínač** pri položke ju dočasne povolí (**Povolené**) bez vymazania zo zoznamu;
    menu **⋮ → Odstrániť** ju odstráni úplne (dá sa vrátiť tlačidlom *Späť*).
 
+## Iba časti aplikácií (Reels, Shorts…)
+
+- **Pridať** → karta *Aplikácia* → **Iba časti aplikácií** → Instagram Reels, YouTube Shorts,
+  Facebook Reels alebo Snapchat Spotlight. Zvyšok aplikácie funguje ďalej.
+- Treba režim **Aplikácie a prehliadače**. Blokuje sa aj webová podoba (napr. `instagram.com/reels`).
+- Po ťuknutí na *Rozumiem* na obrazovke s upozornením sa aplikácia vráti na svoju domovskú obrazovku.
+
+## Obsah pre dospelých
+
+- **Nastavenia → Obsah pre dospelých** → zapni vypínač. Stránky netreba pridávať ručne.
+- **Zablokovať na čas** funguje rovnako ako pri aplikáciách a stránkach. Po skončení sa filter
+  vráti do stavu, v akom bol predtým (zapnutý ostane zapnutý, vypnutý sa vypne).
+- Filter funguje, keď je zapnutá ochrana na hlavnej obrazovke. Kým beží akékoľvek časové
+  blokovanie, dá sa zapnúť, ale nie vypnúť.
+- Ako stránky spoznáva a aké má obmedzenia, zistíš tlačidlom ⓘ.
+
 ## Časové blokovanie
 
 - Pri položke alebo zozname: **⋮ → Zablokovať na čas** → 1 hodina, 1 deň, 1 týždeň alebo vlastný čas.
@@ -70,7 +86,8 @@ Výsledok: `WSGuard\build\app\outputs\flutter-apk\app-release.apk`
   nebeží žiadne časové blokovanie. Pri „Nikdy“ sa tlačidlo na odblokovanie vôbec nezobrazí.
 - **Zmena dátumu alebo času v telefóne blokovanie neskráti** – WSGuard si posun hodín všimne
   a odpočíta ho (meria čas od zapnutia telefónu, ktorý sa zmeniť nedá).
-- Po skončení sa položka prepne na **Povolené** (ostane v zozname).
+- Po skončení sa položka prepne na **Povolené** (ostane v zozname). Výnimkou je filter obsahu
+  pre dospelých, ktorý sa vráti do predošlého stavu.
 
 ## Zoznamy
 
@@ -83,6 +100,7 @@ Výsledok: `WSGuard\build\app\outputs\flutter-apk\app-release.apk`
 
 - **Téma:** Svetlý / Systém / Tmavý
 - **Jazyk:** Slovenčina / English (platí aj pre obrazovku „zablokované“)
+- **Obsah pre dospelých:** filter natrvalo alebo na čas (pozri vyššie).
 - **Zamknúť aplikáciu heslom:** pri otvorení WSGuard (a po návrate po viac ako 30 s) bude treba
   zadať heslo. Heslo sa ukladá iba ako odtlačok (SHA-256 so soľou), nie v čitateľnej podobe.
   Ak ho zabudneš, jediná cesta je WSGuard odinštalovať a nainštalovať znova.

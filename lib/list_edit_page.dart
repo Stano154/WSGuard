@@ -192,6 +192,15 @@ class _ListEditPageState extends State<ListEditPage> {
                     'youtube.com', 'netflix.com', 'twitch.tv',
                   ]),
                 ),
+                // Krátke videá: Reels, Shorts, Spotlight + celý TikTok.
+                ActionChip(
+                  avatar: const Text('📱'),
+                  label: Text(s.tplShort),
+                  onPressed: () {
+                    _applyTemplate(s.tplShort, '📱', const ['tiktok.com']);
+                    setState(() => _apps = {..._apps, for (final p in appSections) p.id}.toList());
+                  },
+                ),
               ],
             ),
           ],
@@ -211,9 +220,9 @@ class _ListEditPageState extends State<ListEditPage> {
             ),
           for (final pkg in _apps)
             _ItemRow(
-              leading: AppIcon(app: _appInfo[pkg], size: 40),
-              title: _appInfo[pkg]?.label ?? pkg,
-              subtitle: s.app,
+              leading: appLeading(pkg, _appInfo, size: 40),
+              title: appLabel(pkg, _appInfo),
+              subtitle: sectionFor(pkg) != null ? s.appPart(sectionFor(pkg)!.app) : s.app,
               onRemove: _lockedItems.contains(pkg) ? null : () => setState(() => _apps.remove(pkg)),
             ),
           for (final site in _sites)

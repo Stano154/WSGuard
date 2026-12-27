@@ -6,6 +6,9 @@ String siteKey(String entry) => 'site:$entry';
 String appKey(String package) => 'app:$package';
 String listKey(String id) => 'list:$id';
 
+/// Filter obsahu pre dospelých – jedno pravidlo, dá sa zapnúť natrvalo alebo na čas.
+const adultKey = 'filter:adult';
+
 /// Stav jedného pravidla (stránky, aplikácie alebo zoznamu).
 enum RuleStatus {
   /// Blokuje sa natrvalo (dá sa vypnúť vypínačom).
@@ -86,6 +89,7 @@ class BlockerState {
     this.accessibilityServiceOn = false,
     this.blockedCount = 0,
     this.a11yAutoRestore = false,
+    this.adultFilter = false,
   });
 
   /// Zablokované stránky ("domena.sk" alebo "domena.sk/cesta").
@@ -126,6 +130,9 @@ class BlockerState {
   /// Má WSGuard povolenie (z počítača) okamžite znova zapnúť službu prístupnosti?
   final bool a11yAutoRestore;
 
+  /// Vypínač filtra obsahu pre dospelých (počas časového blokovania je zapnutý).
+  final bool adultFilter;
+
   bool get accessibilityActive => accessibilityEnabled && accessibilityServiceOn;
   bool get isProtected => vpnRunning || accessibilityActive;
   int get totalCount => entries.length + apps.length;
@@ -145,6 +152,7 @@ class BlockerState {
   RuleStatus siteStatus(String e) => status(siteKey(e), disabled: disabledEntries.contains(e));
   RuleStatus appStatus(String p) => status(appKey(p), disabled: disabledApps.contains(p));
   RuleStatus listStatus(String id) => status(listKey(id), disabled: disabledLists.contains(id));
+  RuleStatus get adultStatus => status(adultKey, disabled: !adultFilter);
 
   DateTime? timerEnd(String key) {
     final t = timers[key];
@@ -217,6 +225,7 @@ class BlockerState {
         accessibilityServiceOn: map['accessibilityServiceOn'] == true,
         blockedCount: (map['blockedCount'] as int?) ?? 0,
         a11yAutoRestore: map['a11yAutoRestore'] == true,
+        adultFilter: map['adultFilter'] == true,
       );
 
   BlockerState copyWith({
@@ -247,6 +256,7 @@ class BlockerState {
         accessibilityServiceOn: accessibilityServiceOn,
         blockedCount: blockedCount,
         a11yAutoRestore: a11yAutoRestore,
+        adultFilter: adultFilter,
       );
 }
 

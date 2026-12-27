@@ -48,6 +48,14 @@ Future<DateTime?> pickCustomEnd(BuildContext context, {DateTime? minEnd}) async 
   final time = await showTimePicker(
     context: context,
     initialTime: TimeOfDay(hour: suggested.hour, minute: suggested.minute),
+    // Slovenčina ukazuje 24-hodinový čas vždy. Bez tohto by sa na telefóne s 12-hodinovým
+    // formátom napísaných 11:40 pochopilo ako 23:40.
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(
+        alwaysUse24HourFormat: !s.en || MediaQuery.alwaysUse24HourFormatOf(context),
+      ),
+      child: child!,
+    ),
   );
   if (time == null || !context.mounted) return null;
   final end = DateTime(date.year, date.month, date.day, time.hour, time.minute);
@@ -117,6 +125,26 @@ Future<DateTime?> showBlockForTimeSheet(
   return choice == BlockDuration.custom
       ? pickCustomEnd(context, minEnd: currentEnd)
       : choice.fixedEnd;
+}
+
+/// Potvrdenie zrušenia časového blokovania (dá sa do 10 minút od spustenia).
+Future<bool> confirmCancelTimer(BuildContext context, String name) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (context) {
+      final s = S.of(context);
+      return AlertDialog(
+        icon: const Icon(Icons.undo_rounded),
+        title: Text(s.cancelTimerTitle),
+        content: Text(s.cancelTimerBody(name)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(s.keepBlocking)),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(s.cancelTimerConfirm)),
+        ],
+      );
+    },
+  );
+  return ok == true;
 }
 
 /// Potvrdenie pred spustením časového blokovania – po spustení sa nedá zrušiť.

@@ -15,7 +15,8 @@ import kotlin.math.abs
 /**
  * Spoločné úložisko pre aplikáciu, VPN službu aj službu prístupnosti.
  *
- * Pravidlá majú kľúče "site:<domena>", "app:<balik>" a "list:<id>".
+ * Pravidlá majú kľúče "site:<domena>", "app:<balik>", "list:<id>" a "filter:adult"
+ * (filter obsahu pre dospelých).
  * Pravidlo je buď trvalé (dá sa vypnúť vypínačom), alebo časové – to sa do svojho konca
  * nedá vypnúť ani odstrániť, iba dočasne odblokovať (s denným limitom).
  * Kým beží akékoľvek časové blokovanie, je zamknutá aj celá ochrana.
@@ -43,6 +44,9 @@ object BlockStore {
     fun siteKey(entry: String) = "site:$entry"
     fun appKey(pkg: String) = "app:$pkg"
     fun listKey(id: String) = "list:$id"
+
+    /** Filter obsahu pre dospelých – jedno pravidlo, dá sa zapnúť natrvalo alebo na čas. */
+    const val ADULT_KEY = "filter:adult"
 
     class BlockList(
         val id: String,
@@ -78,7 +82,7 @@ object BlockStore {
     // ---------------- cache aktívnych pravidiel ----------------
 
     /** Čo sa práve blokuje – počíta sa raz a platí do najbližšej časovej zmeny. */
-    class Active(val sites: List<String>, val apps: Set<String>, val validUntil: Long)
+    class Active(val sites: List<String>, val apps: Set<String>, val adult: Boolean, val validUntil: Long)
 
     @Volatile
     private var activeCache: Active? = null
@@ -113,7 +117,11 @@ object BlockStore {
 
         // Výsledok platí do najbližšieho konca časovača alebo dočasného odblokovania.
         val next = (timers.values + pauses.values).filter { it > now }.minOrNull() ?: Long.MAX_VALUE
-        val result = Active(sites.distinct(), apps, minOf(next, now + 60_000))
+        // Skončený časovač, ktorý budík ešte neupratal: filter je v stave pred spustením.
+        val adultExpired = (timers[ADULT_KEY] ?: Long.MAX_VALUE) <= now
+        val adult = if (adultExpired) prefs(context).getBoolean(KEY_ADULT_AFTER, false)
+        else ruleActive(ADULT_KEY, disabled = !isAdultSwitchOn(context))
+        val result = Active(sites.distinct(), apps, adult, minOf(next, now + 60_000))
         activeCache = result
         return result
     }
@@ -201,6 +209,12 @@ object BlockStore {
     }
 
     fun isAppBlocked(context: Context, packageName: String) = packageName in active(context).apps
+
+    /** Zablokované časti aplikácie [pkg] – položky typu "com.instagram.android#reels". */
+    fun activeSections(context: Context, pkg: String): List<String> {
+        val prefix = "$pkg#"
+        return active(context).apps.filter { it.startsWith(prefix) }
+    }
 
     // ---------------- zoznamy ----------------
 
@@ -363,11 +377,16 @@ object BlockStore {
 
     /** Nastaví časové blokovanie. Bežiace blokovanie sa dá iba predĺžiť, nie skrátiť. */
     fun setTimer(context: Context, key: String, until: Long) {
+        // Budík môže meškať – najprv upraceme skončené, aby nový časovač začal od správneho stavu.
+        housekeeping(context)
         val now = now(context)
         val timers = readMap(context, KEY_TIMERS)
         val current = (timers[key] ?: 0L).takeIf { it > now } ?: 0L
         if (until <= current) return
         val wasDisabled = isDisabled(context, key)
+        if (key == ADULT_KEY && current == 0L) {
+            prefs(context).edit().putBoolean(KEY_ADULT_AFTER, !wasDisabled).apply()
+        }
 
         // Záznam pre zrušenie do 10 minút. Ak predlžujeme počas bežiacej lehoty, ostáva
         // pôvodná lehota aj pôvodný stav – opakovaným predlžovaním sa lehota nedá natiahnuť.
@@ -405,6 +424,7 @@ object BlockStore {
             "site" -> id in disabledEntries(context)
             "app" -> id in disabledApps(context)
             "list" -> id in disabledLists(context)
+            "filter" -> !isAdultSwitchOn(context)
             else -> false
         }
     }
@@ -416,6 +436,7 @@ object BlockStore {
             "site" -> setDisabledEntries(context, disabledEntries(context).with())
             "app" -> setDisabledApps(context, disabledApps(context).with())
             "list" -> setDisabledLists(context, disabledLists(context).with())
+            "filter" -> setAdultSwitch(context, !disabled)
         }
     }
 
@@ -521,6 +542,8 @@ object BlockStore {
                 "site" -> if (id in entries(context)) setDisabledEntries(context, disabledEntries(context) + id)
                 "app" -> if (id in apps(context)) setDisabledApps(context, disabledApps(context) + id)
                 "list" -> if (lists(context).any { it.id == id }) setDisabledLists(context, disabledLists(context) + id)
+                // Filter sa vráti do stavu pred spustením – zapnutý natrvalo ostane zapnutý.
+                "filter" -> setAdultSwitch(context, prefs(context).getBoolean(KEY_ADULT_AFTER, false))
             }
         }
         return expired
@@ -567,11 +590,40 @@ object BlockStore {
 
     fun setSetting(context: Context, key: String, value: String?): Boolean {
         if (key in LOCKED_SETTINGS && isLocked(context)) return false
+        // Filter pre dospelých sa dá počas časového blokovania zapnúť, ale nie vypnúť.
+        if (key == KEY_ADULT_FILTER) {
+            if (value != "1" && isLocked(context)) return false
+            // Budík na koniec časovača môže meškať – skončený upraceme hneď, inak by filter
+            // zapnutý vypínačom o chvíľu znova vypol.
+            housekeeping(context)
+            setAdultSwitch(context, value == "1")
+            return true
+        }
         val edit = prefs(context).edit()
         if (value == null) edit.remove(SETTING_PREFIX + key) else edit.putString(SETTING_PREFIX + key, value)
         edit.apply()
         return true
     }
+
+    private const val KEY_ADULT_FILTER = "adultFilter"
+
+    /** Má filter ostať zapnutý aj po skončení časového blokovania? */
+    private const val KEY_ADULT_AFTER = "adult_after_timer"
+
+    /** Vypínač filtra obsahu pre dospelých (bez ohľadu na časovač a dočasné odblokovanie). */
+    fun isAdultSwitchOn(context: Context) =
+        prefs(context).getString(SETTING_PREFIX + KEY_ADULT_FILTER, null) == "1"
+
+    private fun setAdultSwitch(context: Context, on: Boolean) {
+        val edit = prefs(context).edit()
+        if (on) edit.putString(SETTING_PREFIX + KEY_ADULT_FILTER, "1")
+        else edit.remove(SETTING_PREFIX + KEY_ADULT_FILTER)
+        edit.apply()
+        invalidate()
+    }
+
+    /** Blokuje sa práve obsah pre dospelých? (rýchle – volá sa pri každom DNS dotaze) */
+    fun isAdultFilter(context: Context) = active(context).adult
 
     /** "sk" alebo "en" – podľa nastavenia v aplikácii, predvolene slovenčina. */
     fun language(context: Context): String = settings(context)["language"] ?: "sk"
@@ -580,7 +632,9 @@ object BlockStore {
 
     /** "https://www.Facebook.com/" -> "facebook.com", "youtube.com/shorts/" -> "youtube.com/shorts" */
     fun normalize(raw: String): String? {
-        var s = raw.trim().lowercase()
+        // Samsung Internet dáva pred adresu neviditeľnú značku smeru textu (U+200E) –
+        // takéto formátovacie znaky odstránime, inak by sa adresa s ničím nezhodovala.
+        var s = raw.filterNot { Character.getType(it) == Character.FORMAT.toInt() }.trim().lowercase()
         s = s.substringAfter("://")
         s = s.substringBefore('?').substringBefore('#')
         if (s.startsWith("www.")) s = s.removePrefix("www.")
@@ -605,7 +659,9 @@ object BlockStore {
         val target = normalize(url) ?: return false
         val host = target.substringBefore('/')
         val path = if (target.contains('/')) target.substring(target.indexOf('/')) else ""
-        return active(context).sites.any { entry ->
+        val active = active(context)
+        // Zablokované časti aplikácií blokujú aj svoju webovú podobu (napr. youtube.com/shorts).
+        return (active.sites + AppSections.webPaths(active.apps)).any { entry ->
             val eHost = entry.substringBefore('/')
             val ePath = if (entry.contains('/')) entry.substring(entry.indexOf('/')) else ""
             val hostMatches = host == eHost || host.endsWith(".$eHost")

@@ -76,6 +76,7 @@ class MainActivity : FlutterActivity() {
                     // Aplikácia posiela čas telefónu – prepočítame ho na dôveryhodný čas.
                     val until = (call.argument<Number>("until"))!!.toLong() - BlockStore.skew(this)
                     BlockStore.setTimer(this, key, until)
+                    if (BlockStore.isAdultFilter(this)) AdultFilter.preload(this)
                     TimerReceiver.scheduleNext(this)
                     result.success(state())
                 }
@@ -93,6 +94,7 @@ class MainActivity : FlutterActivity() {
                 )
                 "setSetting" -> {
                     val ok = BlockStore.setSetting(this, call.argument<String>("key")!!, call.argument<String>("value"))
+                    if (BlockStore.isAdultFilter(this)) AdultFilter.preload(this)
                     result.success(ok)
                 }
                 "getInstalledApps" -> Thread {
@@ -136,6 +138,8 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun state(): Map<String, Any> {
+        // Budík na koniec časovačov môže meškať – obrazovka má ukazovať už skončený stav.
+        BlockStore.housekeeping(this)
         // Časy sú uložené v dôveryhodnom čase; aplikácia počíta s časom telefónu.
         val skew = BlockStore.skew(this)
         val timers = BlockStore.timers(this)
@@ -160,6 +164,7 @@ class MainActivity : FlutterActivity() {
             "accessibilityServiceOn" to BlockerAccessibilityService.isEnabledInSettings(this),
             "blockedCount" to BlockStore.blockedCount(this),
             "a11yAutoRestore" to A11yKeeper.canRestore(this),
+            "adultFilter" to BlockStore.isAdultSwitchOn(this),
             "now" to System.currentTimeMillis(),
         )
     }

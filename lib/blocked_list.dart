@@ -112,12 +112,17 @@ class _BlockedListState extends State<BlockedList> {
 
   Widget _appCard(S s, String pkg) {
     final key = appKey(pkg);
-    final name = widget.appInfo[pkg]?.label ?? pkg;
+    final name = appLabel(pkg, widget.appInfo);
+    final section = sectionFor(pkg);
     return RuleCard(
       key: ValueKey(key),
-      leading: AppIcon(app: widget.appInfo[pkg], size: 48),
+      leading: appLeading(pkg, widget.appInfo, size: 48),
       title: name,
-      subtitle: widget.appInfo[pkg] == null ? s.appMissing : s.app,
+      subtitle: section != null
+          ? s.appPart(section.app)
+          : widget.appInfo[pkg] == null
+              ? s.appMissing
+              : s.app,
       status: st.appStatus(pkg),
       methodActive: st.accessibilityActive,
       timerEnd: st.timerEnd(key),

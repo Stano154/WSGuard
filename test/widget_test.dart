@@ -26,4 +26,25 @@ void main() {
     expect(normalizeEntry('ahoj svet'), isNull);
     expect(normalizeEntry(''), isNull);
   });
+
+  test('filter pre dospelých: natrvalo, na čas, dočasne odblokovaný, skončený', () {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    const hour = 3600000;
+    BlockerState st({bool on = true, int? timer, int? pause}) => BlockerState.fromMap({
+          'adultFilter': on,
+          'timers': {if (timer != null) adultKey: timer},
+          'pauses': {if (pause != null) adultKey: pause},
+        });
+
+    expect(st(on: false).adultStatus, RuleStatus.allowed);
+    expect(st().adultStatus, RuleStatus.permanent);
+    expect(st().isLocked, isFalse);
+
+    final timed = st(timer: now + hour);
+    expect(timed.adultStatus, RuleStatus.timed);
+    expect(timed.isLocked, isTrue);
+
+    expect(st(timer: now + hour, pause: now + 60000).adultStatus, RuleStatus.paused);
+    expect(st(timer: now - 1).adultStatus, RuleStatus.allowed);
+  });
 }

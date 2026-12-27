@@ -33,6 +33,51 @@ const knownServices = [
   KnownService('Pinterest', 'pinterest.com', Color(0xFFE60023), packages: ['com.pinterest']),
 ];
 
+/// Časť aplikácie, ktorá sa dá blokovať samostatne (zvyšok aplikácie funguje).
+/// V zozname aplikácií má id "balík#časť" – musí sedieť s AppSections.kt.
+class AppSection {
+  const AppSection(this.id, this.app, this.part, this.color, this.web);
+
+  final String id;
+
+  /// Názov aplikácie ("Instagram") a časti ("Reels").
+  final String app;
+  final String part;
+  final Color color;
+
+  /// Webová podoba, ktorá sa blokuje spolu s ňou.
+  final String web;
+
+  String get name => '$app $part';
+  String get package => id.substring(0, id.indexOf('#'));
+
+  Color get onColor =>
+      ThemeData.estimateBrightnessForColor(color) == Brightness.dark ? Colors.white : Colors.black;
+}
+
+const appSections = [
+  AppSection('com.instagram.android#reels', 'Instagram', 'Reels', Color(0xFFE1306C),
+      'instagram.com/reels'),
+  AppSection('com.google.android.youtube#shorts', 'YouTube', 'Shorts', Color(0xFFFF0000),
+      'youtube.com/shorts'),
+  AppSection('com.facebook.katana#reels', 'Facebook', 'Reels', Color(0xFF1877F2),
+      'facebook.com/reel'),
+  AppSection('com.snapchat.android#spotlight', 'Snapchat', 'Spotlight', Color(0xFFFFFC00),
+      'snapchat.com/spotlight'),
+];
+
+bool isAppSection(String id) => id.contains('#');
+
+AppSection? sectionFor(String id) {
+  for (final s in appSections) {
+    if (s.id == id) return s;
+  }
+  return null;
+}
+
+/// Balík aplikácie – pri časti aplikácie balík pred "#".
+String basePackage(String id) => isAppSection(id) ? id.substring(0, id.indexOf('#')) : id;
+
 KnownService? serviceForDomain(String entry) {
   for (final s in knownServices) {
     if (s.domain == entry) return s;

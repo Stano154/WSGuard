@@ -90,6 +90,7 @@ class BlockerVpnService : VpnService() {
         }
 
         tun = pfd
+        if (BlockStore.isAdultFilter(this)) AdultFilter.preload(this)
         output = FileOutputStream(pfd.fileDescriptor)
         executor = Executors.newFixedThreadPool(8)
         isRunning = true
@@ -125,12 +126,16 @@ class BlockerVpnService : VpnService() {
         if (dns.size < 12) return
 
         val question = parseQuestion(dns) ?: return
-        val response = if (BlockStore.isHostBlocked(this, question.name)) {
+        val adultFilter = BlockStore.isAdultFilter(this)
+        val blocked = BlockStore.isHostBlocked(this, question.name) ||
+            (adultFilter && AdultFilter.isAdultHost(this, question.name, wait = true))
+        val response = if (blocked) {
             Log.d(TAG, "Zablokované: ${question.name}")
             BlockStore.incrementBlocked(this)
             nxDomain(dns, question.end)
         } else {
-            forward(dns)
+            // S filtrom pre dospelých sa pýtame rodinného DNS – pozná aj stránky mimo nášho zoznamu.
+            forward(dns, if (adultFilter) AdultFilter.FAMILY_DNS else UPSTREAM_DNS)
         } ?: return
 
         writeResponse(packet, ihl, response)
@@ -168,8 +173,8 @@ class BlockerVpnService : VpnService() {
         return r
     }
 
-    private fun forward(query: ByteArray): ByteArray? {
-        for (server in UPSTREAM_DNS) {
+    private fun forward(query: ByteArray, servers: List<String>): ByteArray? {
+        for (server in servers) {
             try {
                 DatagramSocket().use { socket ->
                     protect(socket)

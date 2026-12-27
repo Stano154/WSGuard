@@ -189,7 +189,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       );
 
   String _siteName(String entry) => serviceForDomain(entry)?.name ?? entry;
-  String _appName(String pkg) => _appInfo[pkg]?.label ?? pkg;
+  String _appName(String pkg) => appLabel(pkg, _appInfo);
 
   Future<void> _removeSite(String entry) async {
     if (_state.siteStatus(entry).isTimedLock) return _toast(s.lockedToast);
@@ -245,19 +245,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   /// Zrušenie časového blokovania do 10 minút od spustenia (omyl alebo rozmyslenie si).
   Future<void> _cancelTimer(String key, String name) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        icon: const Icon(Icons.undo_rounded),
-        title: Text(s.cancelTimerTitle),
-        content: Text(s.cancelTimerBody(name)),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(s.keepBlocking)),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(s.cancelTimerConfirm)),
-        ],
-      ),
-    );
-    if (ok != true) return;
+    if (!await confirmCancelTimer(context, name)) return;
     final r = await BlockerApi.cancelTimer(key);
     if (mounted) setState(() => _state = r.state);
     _toast(r.ok ? s.timerCancelled(name) : s.cancelTooLate);
@@ -563,11 +551,12 @@ class _StatusCard extends StatelessWidget {
                     Text(
                       !on
                           ? s.offSubtitle
-                          : apps + sites == 0
+                          : apps + sites == 0 && !state.adultStatus.blocking
                               ? s.addSomething
                               : s.blocking(s.and([
                                   if (apps > 0) s.appsAcc(apps),
                                   if (sites > 0) s.sitesAcc(sites),
+                                  if (state.adultStatus.blocking) s.adultShort,
                                 ])),
                       style: TextStyle(color: Colors.white.withValues(alpha: 0.85)),
                     ),

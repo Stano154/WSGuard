@@ -257,7 +257,53 @@ class _AddSheetState extends State<AddSheet> {
         final apps = snapshot.data!
             .where((a) => query.isEmpty || a.label.toLowerCase().contains(query))
             .toList();
+        final info = {for (final a in snapshot.data!) a.package: a};
+        final sections = appSections
+            .where((p) => query.isEmpty || p.name.toLowerCase().contains(query))
+            .toList()
+          // Najprv časti nainštalovaných aplikácií.
+          ..sort((a, b) => (info.containsKey(a.package) ? 0 : 1) - (info.containsKey(b.package) ? 0 : 1));
 
+        Widget appTile({
+          required String id,
+          required Widget leading,
+          required String title,
+          String? subtitle,
+        }) {
+          final already = widget.existingApps.contains(id);
+          final checked = already || _apps.contains(id);
+          void toggle() => setState(() => _apps.contains(id) ? _apps.remove(id) : _apps.add(id));
+          return ListTile(
+            enabled: !already,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            leading: leading,
+            title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: already
+                ? Text(S.of(context).alreadyBlocked)
+                : subtitle == null
+                    ? null
+                    : Text(subtitle),
+            trailing: Checkbox(value: checked, onChanged: already ? null : (_) => toggle()),
+            onTap: already ? null : toggle,
+          );
+        }
+
+        Widget header(String title, [String? hint]) => Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                  if (hint != null) ...[
+                    const SizedBox(height: 2),
+                    Text(hint,
+                        style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+                  ],
+                ],
+              ),
+            );
+
+        final s = S.of(context);
         return Column(
           children: [
             Padding(
@@ -272,43 +318,102 @@ class _AddSheetState extends State<AddSheet> {
               ),
             ),
             Expanded(
-              child: apps.isEmpty
+              child: apps.isEmpty && sections.isEmpty
                   ? Center(
-                      child: Text(S.of(context).nothingFound,
-                          style: TextStyle(color: scheme.onSurfaceVariant)))
-                  : ListView.builder(
+                      child: Text(s.nothingFound, style: TextStyle(color: scheme.onSurfaceVariant)))
+                  : ListView(
                       padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
-                      itemCount: apps.length,
-                      itemBuilder: (context, i) {
-                        final app = apps[i];
-                        final already = widget.existingApps.contains(app.package);
-                        final checked = already || _apps.contains(app.package);
-                        return ListTile(
-                          enabled: !already,
-                          shape:
-                              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                          leading: AppIcon(app: app, size: 40),
-                          title: Text(app.label, style: const TextStyle(fontWeight: FontWeight.w600)),
-                          subtitle: already ? Text(S.of(context).alreadyBlocked) : null,
-                          trailing: Checkbox(
-                            value: checked,
-                            onChanged: already
-                                ? null
-                                : (v) => setState(() =>
-                                    v == true ? _apps.add(app.package) : _apps.remove(app.package)),
+                      children: [
+                        // Reels, Shorts… – blokuje sa iba časť, zvyšok aplikácie funguje.
+                        if (sections.isNotEmpty) ...[
+                          header(s.appPartsTitle, s.appPartsHint),
+                          for (final p in sections)
+                            appTile(
+                              id: p.id,
+                              leading: SectionIcon(section: p, app: info[p.package], size: 40),
+                              title: p.name,
+                              subtitle: info.containsKey(p.package)
+                                  ? s.appPart(p.app)
+                                  : s.partNotInstalled,
+                            ),
+                          if (apps.isNotEmpty) header(s.wholeApps),
+                        ],
+                        for (final app in apps)
+                          appTile(
+                            id: app.package,
+                            leading: AppIcon(app: app, size: 40),
+                            title: app.label,
                           ),
-                          onTap: already
-                              ? null
-                              : () => setState(() => _apps.contains(app.package)
-                                  ? _apps.remove(app.package)
-                                  : _apps.add(app.package)),
-                        );
-                      },
+                      ],
                     ),
             ),
           ],
         );
       },
+    );
+  }
+}
+
+/// Názov položky v zozname aplikácií – aplikácia alebo jej časť (napr. "Instagram Reels").
+String appLabel(String id, Map<String, InstalledApp> info) =>
+    sectionFor(id)?.name ?? info[id]?.label ?? id;
+
+/// Ikona položky v zozname aplikácií – pri časti aplikácie s odznakom ▶.
+Widget appLeading(String id, Map<String, InstalledApp> info, {double size = 44}) {
+  final section = sectionFor(id);
+  if (section != null) return SectionIcon(section: section, app: info[section.package], size: size);
+  return AppIcon(app: info[id], size: size);
+}
+
+/// Ikona časti aplikácie (Reels, Shorts…): ikona aplikácie a v rohu odznak ▶.
+class SectionIcon extends StatelessWidget {
+  const SectionIcon({super.key, required this.section, this.app, this.size = 44});
+
+  final AppSection section;
+  final InstalledApp? app;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final icon = app?.icon;
+    final badge = size * 0.44;
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        children: [
+          if (icon != null)
+            Image.memory(icon, width: size, height: size, gaplessPlayback: true)
+          else
+            Container(
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                color: section.color,
+                borderRadius: BorderRadius.circular(size / 3.5),
+              ),
+              alignment: Alignment.center,
+              child: Text(section.app[0],
+                  style: TextStyle(
+                      color: section.onColor, fontSize: size * 0.46, fontWeight: FontWeight.w800)),
+            ),
+          Positioned(
+            right: 0,
+            bottom: 0,
+            child: Container(
+              width: badge,
+              height: badge,
+              decoration: BoxDecoration(
+                color: scheme.primary,
+                shape: BoxShape.circle,
+                border: Border.all(color: scheme.surface, width: 1.5),
+              ),
+              child: Icon(Icons.play_arrow_rounded, size: badge * 0.72, color: scheme.onPrimary),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

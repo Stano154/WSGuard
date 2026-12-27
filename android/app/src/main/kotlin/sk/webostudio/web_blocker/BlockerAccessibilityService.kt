@@ -4,6 +4,8 @@ import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -31,6 +33,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             "org.mozilla.firefox_beta" to listOf("mozac_browser_toolbar_url_view"),
             "org.mozilla.focus" to listOf("mozac_browser_toolbar_url_view", "display_url"),
             "com.sec.android.app.sbrowser" to listOf("location_bar_edit_text", "custom_tab_toolbar_url_bar_text"),
+            "com.sec.android.app.sbrowser.beta" to listOf("location_bar_edit_text", "custom_tab_toolbar_url_bar_text"),
             "com.opera.browser" to listOf("url_field"),
             "com.opera.mini.native" to listOf("url_field"),
             "com.duckduckgo.mobile.android" to listOf("omnibarTextInput"),
@@ -78,6 +81,18 @@ class BlockerAccessibilityService : AccessibilityService() {
         /** Tlačidlá "Zrušiť" v potvrdzovacích dialógoch (SK, CZ, EN). */
         private val CANCEL_LABELS = listOf("Zrušiť", "Zrušit", "Cancel")
 
+        /**
+         * Časti ID, podľa ktorých spoznáme adresný riadok aj v prehliadači, ktorý nepoznáme
+         * (alebo ktorý v aktualizácii premenoval svoje políčko).
+         */
+        private val URL_ID_HINTS = listOf("url", "location", "address", "omnibox", "omnibar")
+
+        /** Ako dlho musia byť Reels/Shorts na obrazovke, kým ich zablokujeme. */
+        private const val SECTION_CONFIRM_MS = 500L
+
+        /** Návrat do zablokovanej časti do tohto času po zavretí upozornenia = bez ďalšieho upozornenia. */
+        private const val QUICK_RETURN_MS = 2000L
+
         fun isEnabledInSettings(context: Context): Boolean {
             val expected = ComponentName(context, BlockerAccessibilityService::class.java).flattenToString()
             val enabled = Settings.Secure.getString(
@@ -88,9 +103,25 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** Balíky prehliadačov – známe aj tie, ktoré systém hlási ako aplikácie na otváranie webu. */
+    private var browsers: Set<String> = URL_BAR_IDS.keys
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         A11yKeeper.watch(this)
+        browsers = URL_BAR_IDS.keys + detectBrowsers()
+        if (BlockStore.isAdultFilter(this)) AdultFilter.preload(this)
+    }
+
+    private fun detectBrowsers(): Set<String> = try {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com"))
+            .addCategory(Intent.CATEGORY_BROWSABLE)
+        packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+            .map { it.activityInfo.packageName }
+            .filter { it != packageName }
+            .toSet()
+    } catch (_: Exception) {
+        emptySet()
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
@@ -128,11 +159,27 @@ class BlockerAccessibilityService : AccessibilityService() {
             return
         }
 
-        // 2) Zablokovaná stránka v prehliadači.
-        val ids = URL_BAR_IDS[pkg] ?: return
+        // 2) Zablokovaná časť aplikácie (Reels, Shorts, Spotlight…).
+        val sections = BlockStore.activeSections(this, pkg)
+        if (sections.isNotEmpty()) {
+            val root = rootInActiveWindow ?: return
+            if (root.packageName?.toString() != pkg) return
+            for (key in sections) {
+                val section = AppSections.get(key) ?: continue
+                if (AppSections.isShowing(root, section)) return confirmSection(pkg, section)
+            }
+            return
+        }
+
+        // 3) Zablokovaná stránka v prehliadači.
+        if (pkg !in browsers) return
         val root = rootInActiveWindow ?: return
-        val url = findUrl(root, pkg, ids) ?: return
-        if (!BlockStore.isUrlBlocked(this, url)) return
+        val url = findUrl(root, pkg) ?: return
+        val kind = when {
+            BlockStore.isUrlBlocked(this, url) -> BlockedActivity.KIND_SITE
+            BlockStore.isAdultFilter(this) && AdultFilter.isAdultUrl(this, url) -> BlockedActivity.KIND_ADULT
+            else -> return
+        }
 
         // Ochrana pred opakovaným spustením pri tej istej udalosti.
         if (url == lastBlockedUrl && now - lastBlockedAt < 3000) return
@@ -143,7 +190,66 @@ class BlockerAccessibilityService : AccessibilityService() {
         // Najprv prehliadač odíde zo stránky, až potom ukážeme upozornenie –
         // inak by systémové "Späť" zavrelo hneď aj obrazovku s upozornením.
         performGlobalAction(GLOBAL_ACTION_BACK)
-        showBlocked(BlockedActivity.KIND_SITE, BlockStore.normalize(url) ?: url)
+        showBlocked(kind, BlockStore.normalize(url) ?: url)
+    }
+
+    /** Časy, keď sa aplikácia hneď po zavretí upozornenia vrátila do zablokovanej časti. */
+    private val quickReturns = ArrayDeque<Long>()
+
+    /** Čaká sa na potvrdenie, že časť aplikácie je naozaj na obrazovke. */
+    private var sectionPending = false
+
+    /**
+     * Reels/Shorts zablokujeme, až keď sú na obrazovke aj o pol sekundy. Pri návrate do aplikácie
+     * (napr. po "Rozumiem") totiž aplikácia na okamih ukáže posledný obrázok, kým sa prepne –
+     * bez tohto čakania by sa to zablokovalo znova a zacyklilo.
+     */
+    private fun confirmSection(pkg: String, section: AppSections.Section) {
+        if (sectionPending) return
+        sectionPending = true
+        handler.postDelayed({
+            sectionPending = false
+            val now = System.currentTimeMillis()
+            if (now < pausedUntil) return@postDelayed
+            val root = rootInActiveWindow ?: return@postDelayed
+            if (root.packageName?.toString() != pkg) return@postDelayed
+            if (section.key !in BlockStore.activeSections(this, pkg)) return@postDelayed
+            if (AppSections.isShowing(root, section)) blockSection(root, section, now)
+        }, SECTION_CONFIRM_MS)
+    }
+
+    /**
+     * Prepne aplikáciu na domovskú záložku (Instagram → Domov) a ukáže upozornenie.
+     * Po "Rozumiem" je používateľ späť v aplikácii, už mimo Reels/Shorts.
+     */
+    private fun blockSection(root: AccessibilityNodeInfo, section: AppSections.Section, now: Long) {
+        pausedUntil = now + 2000
+
+        // Časť sa objavila hneď po zavretí upozornenia (aplikácia sa do nej vrátila sama, alebo
+        // používateľ hneď ťukol znova) – upozornenie neukazujeme znova, len ho vrátime na Domov.
+        // Tak nemôže vzniknúť nekonečný kolotoč upozornení.
+        if (now - BlockedActivity.sectionClosedAt < QUICK_RETURN_MS) {
+            quickReturns.addLast(now)
+            while (quickReturns.isNotEmpty() && now - quickReturns.first() > 60_000) quickReturns.removeFirst()
+            // Aplikácia sa z tejto časti opakovane nedá dostať – odídeme z nej úplne.
+            if (quickReturns.size >= 3) {
+                quickReturns.clear()
+                performGlobalAction(GLOBAL_ACTION_HOME)
+            } else if (!AppSections.goHome(root, section)) {
+                performGlobalAction(GLOBAL_ACTION_BACK)
+            }
+            return
+        }
+
+        BlockStore.incrementBlocked(this)
+        // Upozornenie ukážeme až po prepnutí na Domov – aplikácia sa musí stihnúť prepnúť,
+        // kým je ešte v popredí.
+        if (AppSections.goHome(root, section)) {
+            showBlocked(BlockedActivity.KIND_SECTION, section.name, delayMs = 700)
+        } else {
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            showBlocked(BlockedActivity.KIND_SECTION, section.name)
+        }
     }
 
     /**
@@ -221,15 +327,44 @@ class BlockerAccessibilityService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
 
-    private fun findUrl(root: AccessibilityNodeInfo, pkg: String, ids: List<String>): String? {
-        for (id in ids) {
+    private fun findUrl(root: AccessibilityNodeInfo, pkg: String): String? {
+        for (id in URL_BAR_IDS[pkg].orEmpty()) {
             val nodes = root.findAccessibilityNodeInfosByViewId("$pkg:id/$id")
             for (node in nodes) {
                 // Kým používateľ píše do adresného riadku, neblokujeme.
                 if (node.isFocused) continue
-                val text = node.text?.toString()?.trim()
-                if (!text.isNullOrEmpty() && text.contains('.') && !text.contains(' ')) return text
+                urlText(node)?.let { return it }
             }
+        }
+        return findUrlByHint(root)
+    }
+
+    /**
+     * Záloha: prejde horné vrstvy obrazovky a hľadá políčko, ktorého ID naznačuje adresný
+     * riadok (…url…, …location…). Ide po vrstvách, takže lišta prehliadača príde na rad skôr
+     * ako obsah stránky.
+     */
+    private fun findUrlByHint(root: AccessibilityNodeInfo): String? {
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var budget = 250
+        while (queue.isNotEmpty() && budget-- > 0) {
+            val node = queue.removeFirst()
+            // Iba natívne prvky prehliadača ("balík:id/…") – nie prvky samotnej webovej stránky.
+            val id = node.viewIdResourceName?.takeIf { it.contains(":id/") }?.substringAfter(":id/")?.lowercase()
+            if (id != null && !node.isFocused && URL_ID_HINTS.any { id.contains(it) }) {
+                urlText(node)?.let { return it }
+            }
+            for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
+        }
+        return null
+    }
+
+    /** Text políčka, ak vyzerá ako adresa (doména s bodkou, bez medzier). */
+    private fun urlText(node: AccessibilityNodeInfo): String? {
+        for (raw in listOf(node.text, node.contentDescription)) {
+            val text = raw?.toString()?.trim() ?: continue
+            if (text.contains('.') && !text.contains(' ') && BlockStore.normalize(text) != null) return text
         }
         return null
     }

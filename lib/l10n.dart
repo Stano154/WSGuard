@@ -28,7 +28,11 @@ class S {
   String appsAcc(int n) =>
       en ? apps(n) : '$n ${_p(n, 'aplikáciu', 'aplikácie', 'aplikácií')}';
   String sitesAcc(int n) => en ? sites(n) : '$n ${_p(n, 'stránku', 'stránky', 'stránok')}';
-  String and(List<String> parts) => parts.join(en ? ' and ' : ' a ');
+  /// "x", "x a y", "x, y a z"
+  String and(List<String> parts) {
+    if (parts.length <= 1) return parts.join();
+    return '${parts.sublist(0, parts.length - 1).join(', ')}${en ? ' and ' : ' a '}${parts.last}';
+  }
 
   // ---- hlavná obrazovka ----
   String get settings => en ? 'Settings' : 'Nastavenia';
@@ -66,8 +70,8 @@ class S {
       : 'Blokuje stránky vo všetkých prehliadačoch. Používa lokálnu VPN – tvoje dáta nikam neodchádzajú.';
   String get a11yTitle => en ? 'Apps and browsers' : 'Aplikácie a prehliadače';
   String get a11ySubtitle => en
-      ? 'Blocks apps (e.g. Instagram) and parts of sites like youtube.com/shorts, and shows a warning.'
-      : 'Blokuje aplikácie (napr. Instagram) aj časti stránok, napr. youtube.com/shorts, a zobrazí upozornenie.';
+      ? 'Blocks apps (e.g. Instagram), Reels and Shorts, and parts of sites like youtube.com/shorts, and shows a warning.'
+      : 'Blokuje aplikácie (napr. Instagram), Reels a Shorts aj časti stránok, napr. youtube.com/shorts, a zobrazí upozornenie.';
   String get a11yNeedsSettings =>
       en ? 'Still needs to be allowed in Settings → Accessibility' : 'Treba ešte povoliť v Nastaveniach → Prístupnosť';
 
@@ -392,6 +396,67 @@ class S {
       : 'Povolenie vydrží reštart aj aktualizácie. Mimo časového blokovania a ochrany proti '
           'odinštalovaniu nerobí nič. Zruší sa odinštalovaním WSGuard.';
   String get copyCommand => en ? 'Copy command' : 'Kopírovať príkaz';
+
+  // ---- časti aplikácií (Reels, Shorts…) ----
+  String get appPartsTitle => en ? 'Only parts of apps' : 'Iba časti aplikácií';
+  String get appPartsHint => en
+      ? 'Blocks just the short videos – the rest of the app works. Their web version is blocked too.'
+      : 'Zablokuje iba krátke videá – zvyšok aplikácie funguje. Blokuje sa aj ich webová verzia.';
+  String get wholeApps => en ? 'Whole apps' : 'Celé aplikácie';
+  String appPart(String app) => en ? 'Part of the $app app' : 'Časť aplikácie $app';
+  String get partNotInstalled => en
+      ? 'App not installed – the web version is blocked'
+      : 'Aplikácia nie je nainštalovaná – zablokuje sa web';
+  String get tplShort => en ? 'Short videos' : 'Krátke videá';
+
+  // ---- obsah pre dospelých ----
+  String get adultSection => en ? 'Adult content' : 'Obsah pre dospelých';
+  String get adultTitle => en ? 'Block adult content' : 'Blokovať obsah pre dospelých';
+  String get adultHint => en
+      ? 'Porn sites and similar content, automatically – nothing to add. Works with both blocking methods.'
+      : 'Pornostránky a podobný obsah – automaticky, nič netreba pridávať. Funguje s oboma spôsobmi blokovania.';
+  String get adultShort => en ? 'adult content' : 'obsah pre dospelých';
+  String get adultOnToast => en ? 'Adult content filter is on' : 'Filter obsahu pre dospelých je zapnutý';
+  String get adultOffToast => en ? 'Adult content filter is off' : 'Filter obsahu pre dospelých je vypnutý';
+  String adultTimedToast(DateTime end) => en
+      ? 'Adult content is blocked until ${dateTime(end)}'
+      : 'Obsah pre dospelých je zablokovaný do ${dateTime(end)}';
+  String adultUnblockedToast(int minutes) => en
+      ? 'Adult content is unblocked for $minutes min'
+      : 'Obsah pre dospelých je odblokovaný na $minutes min';
+  String get adultNeedsProtection => en
+      ? 'The filter works while protection is on (main screen).'
+      : 'Filter funguje, keď je zapnutá ochrana (na hlavnej obrazovke).';
+  String get adultInfoTitle => en ? 'How the filter works' : 'Ako filter funguje';
+  String get adultInfoHowTitle => en ? 'How it recognises a site' : 'Ako spozná stránku';
+  String get adultInfoHow => en
+      ? '• A built-in list of over 47,000 adult sites (incl. subdomains).\n'
+          '• Keywords in the address (porn, xxx, hentai…) – catch new sites that are not on any list yet.\n'
+          '• With the VPN, other sites are checked by the Cloudflare family DNS (1.1.1.3), '
+          'which knows millions more. It is free and sees only the site name.'
+      : '• Vstavaný zoznam vyše 47 000 stránok pre dospelých (vrátane subdomén).\n'
+          '• Kľúčové slová v adrese (porn, xxx, hentai…) – zachytia aj nové stránky, ktoré ešte '
+          'nie sú v žiadnom zozname.\n'
+          '• Pri VPN sa ostatné stránky overujú cez rodinný DNS Cloudflare (1.1.1.3), ktorý pozná '
+          'milióny ďalších. Je zadarmo a vidí iba názov stránky.';
+  String get adultInfoWhereTitle => en ? 'Where it works' : 'Kde platí';
+  String get adultInfoWhere => en
+      ? '• “Sites on the whole device” (VPN): in all browsers and apps.\n'
+          '• “Apps and browsers”: in browsers, with the WSGuard warning screen.\n'
+          '• “Block for a time” works like with apps and sites – until it ends the filter can\'t be '
+          'turned off, then it goes back to how it was before.\n'
+          '• While any other timed blocking runs, the filter can be turned on but not off.'
+      : '• „Stránky v celom zariadení“ (VPN): vo všetkých prehliadačoch aj aplikáciách.\n'
+          '• „Aplikácie a prehliadače“: v prehliadačoch, s upozornením WSGuard.\n'
+          '• „Zablokovať na čas“ funguje ako pri aplikáciách a stránkach – do konca sa filter nedá '
+          'vypnúť, potom sa vráti do stavu pred spustením.\n'
+          '• Kým beží iné časové blokovanie, filter sa dá zapnúť, ale nie vypnúť.';
+  String get adultInfoLimitsTitle => en ? 'Limits' : 'Obmedzenia';
+  String get adultInfoLimits => en
+      ? 'No filter is 100 %. It can be bypassed e.g. by another VPN app or by a browser\'s own '
+          '“secure DNS”. Rarely, an ordinary site may be blocked by mistake.'
+      : 'Žiadny filter nie je na 100 %. Obísť sa dá napr. inou VPN aplikáciou alebo vlastným '
+          '„zabezpečeným DNS“ v prehliadači. Výnimočne sa môže omylom zablokovať aj bežná stránka.';
 }
 
 /// Sprístupní texty v aktuálnom jazyku celému stromu widgetov.

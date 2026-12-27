@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -6,11 +8,13 @@ import 'blocked_list.dart';
 import 'blocker_api.dart';
 import 'l10n.dart';
 import 'lock_screen.dart';
+import 'rule_card.dart';
+import 'timer_picker.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
 
-  static const appVersion = '1.1.0';
+  static const appVersion = '1.0.0';
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -22,6 +26,7 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
 
   BlockerState _state = const BlockerState();
   bool _busy = false;
+  Timer? _poll;
 
   S get s => S.of(context);
 
@@ -30,10 +35,13 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _refresh();
+    // Odpočet časového blokovania filtra sa mení, preto stav obnovujeme.
+    _poll = Timer.periodic(const Duration(seconds: 3), (_) => _refresh());
   }
 
   @override
   void dispose() {
+    _poll?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -116,6 +124,101 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
       await _refresh();
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  // ---------- obsah pre dospelých ----------
+
+  Future<void> _setAdultFilter(bool on) async {
+    if (_busy) return;
+    if (!on) {
+      // Vypnúť sa dá iba mimo časového blokovania a (ak je nastavené) iba s heslom.
+      if (_state.isLocked) return _toast(s.lockedToast);
+      if (appSettings.hasPassword) {
+        final ok = await showPasswordDialog(context, title: s.adultTitle, create: false);
+        if (ok == null) return;
+      }
+    }
+    setState(() => _busy = true);
+    try {
+      final ok = await BlockerApi.setSetting('adultFilter', on ? '1' : null);
+      _toast(!ok ? s.lockedToast : (on ? s.adultOnToast : s.adultOffToast));
+    } finally {
+      await _refresh();
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// "Zablokovať na čas" pre filter – bežiace blokovanie sa dá iba predĺžiť.
+  Future<void> _timeAdultFilter() async {
+    final until = await showBlockForTimeSheet(
+      context,
+      name: s.adultSection,
+      currentEnd: _state.timerEnd(adultKey),
+    );
+    if (until == null || !mounted) return;
+    final ok = await confirmTimedBlock(
+      context,
+      end: until,
+      minutes: _state.unblockMinutes,
+      perDay: _state.unblockPerDay,
+    );
+    if (!ok) return;
+    final st = await BlockerApi.setTimer(adultKey, until);
+    if (mounted) setState(() => _state = st);
+    _toast(st.isProtected
+        ? s.adultTimedToast(until)
+        : '${s.adultTimedToast(until)}. ${s.adultNeedsProtection}');
+  }
+
+  Future<void> _cancelAdultTimer() async {
+    if (!await confirmCancelTimer(context, s.adultSection)) return;
+    final r = await BlockerApi.cancelTimer(adultKey);
+    if (mounted) setState(() => _state = r.state);
+    _toast(r.ok ? s.timerCancelled(s.adultShort) : s.cancelTooLate);
+  }
+
+  Future<void> _unblockAdultFilter() async {
+    final r = await BlockerApi.pause(adultKey);
+    if (mounted) setState(() => _state = r.state);
+    _toast(r.ok ? s.adultUnblockedToast(_state.unblockMinutes) : s.unblockLimit);
+  }
+
+  void _showAdultInfo() {
+    showDialog<void>(
+      context: context,
+      builder: (context) {
+        final s = S.of(context);
+        final theme = Theme.of(context);
+        Widget section(String title, String body) => Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 6),
+                  Text(body),
+                ],
+              ),
+            );
+        return AlertDialog(
+          icon: const Icon(Icons.info_outline_rounded),
+          title: Text(s.adultInfoTitle),
+          content: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                section(s.adultInfoHowTitle, s.adultInfoHow),
+                section(s.adultInfoWhereTitle, s.adultInfoWhere),
+                section(s.adultInfoLimitsTitle, s.adultInfoLimits),
+              ],
+            ),
+          ),
+          actions: [
+            FilledButton(onPressed: () => Navigator.pop(context), child: Text(s.close)),
+          ],
+        );
+      },
+    );
   }
 
   void _showAutoRestoreGuide() {
@@ -212,6 +315,8 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final locked = _state.isLocked;
+    final adultStatus = _state.adultStatus;
+    final adultTimed = adultStatus.isTimedLock;
 
     return ListenableBuilder(
       listenable: appSettings,
@@ -251,6 +356,81 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
                 selected: {appSettings.language},
                 showSelectedIcon: false,
                 onSelectionChanged: (v) => appSettings.setLanguage(v.first),
+              ),
+            ]),
+            const SizedBox(height: 16),
+            _Section(title: s.adultSection, children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Icon(Icons.eighteen_up_rating_rounded, color: scheme.onSurfaceVariant),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(s.adultTitle,
+                                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                            ),
+                            IconButton(
+                              tooltip: s.adultInfoTitle,
+                              visualDensity: VisualDensity.compact,
+                              icon: Icon(Icons.info_outline_rounded, size: 20, color: scheme.primary),
+                              onPressed: _showAdultInfo,
+                            ),
+                          ],
+                        ),
+                        Text(s.adultHint,
+                            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
+                        if (_state.adultFilter && !_state.isProtected) ...[
+                          const SizedBox(height: 8),
+                          Text(s.adultNeedsProtection,
+                              style: TextStyle(color: scheme.tertiary, fontSize: 13)),
+                        ],
+                        const SizedBox(height: 10),
+                        RuleStatusInfo(
+                          status: adultStatus,
+                          methodActive: _state.isProtected,
+                          timerEnd: _state.timerEnd(adultKey),
+                          pauseEnd: _state.pauseEnd(adultKey),
+                          cancelEnd: _state.cancelEnd(adultKey),
+                          onCancelTimer: _cancelAdultTimer,
+                          unblocksLeft:
+                              _state.unblockAllowed ? _state.unblocksLeft(adultKey) : null,
+                          unblockMinutes: _state.unblockMinutes,
+                          onUnblock: _unblockAdultFilter,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  if (locked && _state.adultFilter)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 16, right: 4),
+                      child: Icon(Icons.lock_clock_rounded, color: scheme.primary),
+                    ),
+                  // Počas vlastného časového blokovania vypínač nemá zmysel – ukáže sa iba zámok.
+                  if (!adultTimed)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Switch(
+                        value: _state.adultFilter,
+                        onChanged: _busy || (locked && _state.adultFilter) ? null : _setAdultFilter,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              FilledButton.tonalIcon(
+                onPressed: _busy ? null : _timeAdultFilter,
+                icon: const Icon(Icons.lock_clock_rounded),
+                label: Text(adultTimed ? s.extendBlock : s.blockForTime),
               ),
             ]),
             const SizedBox(height: 16),
