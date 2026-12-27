@@ -66,8 +66,8 @@ class S {
   String get methods => en ? 'Blocking methods' : 'Spôsob blokovania';
   String get vpnTitle => en ? 'Sites on the whole device' : 'Stránky v celom zariadení';
   String get vpnSubtitle => en
-      ? 'Blocks sites in all browsers. Uses a local VPN – your data never leaves the phone.'
-      : 'Blokuje stránky vo všetkých prehliadačoch. Používa lokálnu VPN – tvoje dáta nikam neodchádzajú.';
+      ? 'Blocks sites in all browsers. Uses a local VPN – only site names go out, to a public DNS server (Cloudflare or Google).'
+      : 'Blokuje stránky vo všetkých prehliadačoch. Používa lokálnu VPN – von idú iba názvy stránok na verejný DNS server (Cloudflare alebo Google).';
   String get a11yTitle => en ? 'Apps and browsers' : 'Aplikácie a prehliadače';
   String get a11ySubtitle => en
       ? 'Blocks apps (e.g. Instagram), Reels and Shorts, and parts of sites like youtube.com/shorts, and shows a warning.'
@@ -162,8 +162,8 @@ class S {
   String get changePassword => en ? 'Change password' : 'Zmeniť heslo';
   String get about => en ? 'About' : 'O aplikácii';
   String get aboutBody => en
-      ? 'Blocks distracting apps and websites. Everything runs on your phone, no data is sent anywhere.'
-      : 'Blokuje rozptyľujúce aplikácie a webové stránky. Všetko beží v tvojom telefóne, žiadne dáta sa nikam neposielajú.';
+      ? 'Blocks distracting apps and websites. Runs on your phone, WSGuard has no server of its own. With the VPN, site names go to a public DNS server (Cloudflare or Google).'
+      : 'Blokuje rozptyľujúce aplikácie a webové stránky. Beží v tvojom telefóne, WSGuard nemá vlastný server. Pri VPN idú názvy stránok na verejný DNS server (Cloudflare alebo Google).';
   String get version => en ? 'Version' : 'Verzia';
 
   // ---- heslo ----
