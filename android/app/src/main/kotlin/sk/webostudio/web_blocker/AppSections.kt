@@ -61,8 +61,12 @@ object AppSections {
             key = "com.snapchat.android#spotlight",
             pkg = "com.snapchat.android",
             name = "Snapchat Spotlight",
+            // Snapchat pri záložkách nehlási "vybraná", preto rozhoduje samotný prehrávač.
+            viewIds = listOf("spotlight_container"),
             selectedTabs = listOf("Spotlight"),
             webPaths = listOf("snapchat.com/spotlight"),
+            // Snapchat sa otvára na fotoaparáte – to je jeho domovská obrazovka.
+            homeTabIds = listOf("ngs_camera_icon_container"),
         ),
     )
 
